@@ -1,0 +1,40 @@
+{% extends 'lms/base.html' %}
+{% block title %}Update Schedule{% endblock %}
+{% block content %}
+
+<div class="d-flex justify-content-center">
+    <div class="col-md-6">
+        <div class="card shadow-sm">
+            <div class="card-body p-4">
+                <h4 class="card-title mb-1">{{ schedule.batch.name }}</h4>
+                <p class="text-muted mb-3">Day {{ schedule.course_day_plan.day_number }}: {{ schedule.course_day_plan.topic }}</p>
+                <p class="mb-4"><strong>Scheduled Date:</strong> {{ schedule.scheduled_date }}</p>
+
+                <form method="POST">
+                    {% csrf_token %}
+                    <div class="mb-3">
+                        <label class="form-label">Status</label>
+                        <select name="status" class="form-select">
+                            <option value="pending" {% if schedule.status == 'pending' %}selected{% endif %}>Pending</option>
+                            <option value="completed" {% if schedule.status == 'completed' %}selected{% endif %}>Completed</option>
+                            <option value="partially_completed" {% if schedule.status == 'partially_completed' %}selected{% endif %}>Partially Completed</option>
+                            <option value="cancelled" {% if schedule.status == 'cancelled' %}selected{% endif %}>Cancelled</option>
+                        </select>
+                    </div>
+
+                    <div class="mb-4">
+                        <label class="form-label">Reason <span class="text-muted">(if partially completed or cancelled)</span></label>
+                        <textarea name="reason" class="form-control" rows="3">{{ schedule.reason }}</textarea>
+                    </div>
+
+                    <div class="d-flex justify-content-between">
+                        <a href="{% url 'trainer_dashboard' %}" class="btn btn-outline-secondary">Back to Dashboard</a>
+                        <button type="submit" class="btn btn-primary">Save Changes</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% endblock %}

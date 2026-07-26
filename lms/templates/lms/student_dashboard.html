@@ -1,0 +1,88 @@
+{% extends 'lms/base.html' %}
+{% block title %}Student Dashboard{% endblock %}
+{% block content %}
+
+<h2 class="fw-bold mb-4">Welcome, {{ student.name }}</h2>
+
+{% if batch %}
+    <div class="card shadow-sm mb-4">
+        
+    
+        <div class="card-body">
+            <h4 class="card-title">{{ batch.name }}</h4>
+            <p class="mb-1"><strong>Course:</strong> {{ batch.course.name }}</p>
+            <p class="mb-1"><strong>Trainer:</strong> {{ batch.trainer.name|default:"Not assigned yet" }}</p>
+            <p class="mb-1"><strong>Start:</strong> {{ batch.start_date }} &nbsp;|&nbsp; <strong>Expected End:</strong> {{ batch.end_date }}</p>
+            <p class="mb-0">
+                <strong>Predicted Completion:</strong>
+                {% if predicted_end != batch.end_date %}
+                    <span class="text-danger fw-bold">{{ predicted_end }}</span> (delayed from {{ batch.end_date }})
+                {% else %}
+                    {{ predicted_end }} (on track)
+                {% endif %}
+            </p>
+ 
+        </div>
+    </div>
+
+    {% if progress %}
+        <div class="card shadow-sm mb-4">
+            <div class="card-body">
+                <h5 class="mb-2">
+                    Progress:
+                    <span class="badge {% if 'Behind' in progress.status %}bg-danger{% elif 'Ahead' in progress.status %}bg-success{% else %}bg-secondary{% endif %}">
+                        {{ progress.status }}
+                    </span>
+                </h5>
+                <div class="progress" style="height: 22px;">
+                    <div class="progress-bar bg-success" role="progressbar"
+                         style="width: {{ progress.percent_complete }}%;"
+                         aria-valuenow="{{ progress.percent_complete }}" aria-valuemin="0" aria-valuemax="100">
+                        {{ progress.percent_complete }}%
+                    </div>
+                </div>
+                <p class="text-muted mt-2 mb-0">
+                    {{ progress.actual_completed }} of {{ batch.schedules.count }} days completed
+                </p>
+            </div>
+        </div>
+    {% endif %}
+
+    <h4 class="mb-3">Batch Schedule</h4>
+    <div class="card shadow-sm">
+        <div class="table-responsive">
+            <table class="table table-striped mb-0">
+                <thead>
+                    <tr>
+                        <th>Day</th>
+                        <th>Topic</th>
+                        <th>Date</th>
+                        <th>Status</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for schedule in batch.schedules.all %}
+                        <tr>
+                            <td>{{ schedule.course_day_plan.day_number }}</td>
+                            <td>{{ schedule.course_day_plan.topic }}</td>
+                            <td>{{ schedule.scheduled_date }}</td>
+                            <td>
+                                <span class="badge
+                                    {% if schedule.status == 'completed' %}bg-success
+                                    {% elif schedule.status == 'partially_completed' %}bg-warning text-dark
+                                    {% elif schedule.status == 'cancelled' %}bg-danger
+                                    {% else %}bg-secondary{% endif %}">
+                                    {{ schedule.get_status_display }}
+                                </span>
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+{% else %}
+    <div class="alert alert-info">You are not assigned to any batch yet.</div>
+{% endif %}
+
+{% endblock %}
