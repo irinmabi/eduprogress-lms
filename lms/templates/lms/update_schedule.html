@@ -27,6 +27,13 @@
                         <textarea name="reason" class="form-control" rows="3">{{ schedule.reason }}</textarea>
                     </div>
 
+                    <div class="mb-4 form-check">
+                        <input type="checkbox" class="form-check-input" id="adjust_schedule" name="adjust_schedule">
+                        <label class="form-check-label" for="adjust_schedule">
+                            Completed ahead of schedule — move all following dates one day earlier
+                        </label>
+                    </div>
+
                     <div class="d-flex justify-content-between">
                         <a href="{% url 'trainer_dashboard' %}" class="btn btn-outline-secondary">Back to Dashboard</a>
                         <button type="submit" class="btn btn-primary">Save Changes</button>

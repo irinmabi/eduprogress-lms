@@ -37,6 +37,8 @@ def logout_view(request):
 def trainer_dashboard(request):
     trainer = request.user.profile.trainer_info
     batches = trainer.batches.all()
+    for batch in batches:
+        batch.auto_cancel_overdue()
     return render(request, 'lms/trainer_dashboard.html', {
         'trainer': trainer,
         'batches': batches,
@@ -48,11 +50,23 @@ def update_schedule(request, schedule_id):
     schedule = get_object_or_404(BatchSchedule, id=schedule_id)
 
     if request.method == 'POST':
+        old_status = schedule.status
         status = request.POST.get('status')
         reason = request.POST.get('reason', '')
+        adjust_schedule = request.POST.get('adjust_schedule') == 'on'
+
         schedule.status = status
         schedule.reason = reason
         schedule.save()
+
+        # Auto-delay everything if this class was cancelled
+        if status == 'cancelled' and old_status != 'cancelled':
+            schedule.batch.shift_schedule(schedule, direction='forward', days=1, include_self=True)
+
+        # Manually compress schedule if trainer completed this ahead of time
+        elif status == 'completed' and adjust_schedule:
+            schedule.batch.shift_schedule(schedule, direction='backward', days=1, include_self=False)
+
         return redirect('trainer_dashboard')
 
     return render(request, 'lms/update_schedule.html', {'schedule': schedule})
@@ -62,6 +76,8 @@ def update_schedule(request, schedule_id):
 def student_dashboard(request):
     student = request.user.profile.student_info
     batch = student.batch
+    if batch:
+        batch.auto_cancel_overdue()
     progress = batch.get_progress() if batch else None
     predicted_end = batch.predict_completion_date() if batch else None
     return render(request, 'lms/student_dashboard.html', {
@@ -87,9 +103,11 @@ def executive_dashboard(request):
     total_batches = Batch.objects.count()
 
     batches = Batch.objects.all()
+    for batch in batches:
+        batch.auto_cancel_overdue()
+
     batch_data = [{'batch': b, 'progress': b.get_progress(), 'predicted_end': b.predict_completion_date()} for b in batches]
 
-    # Identify delayed batches for notifications
     delayed_batches = [item for item in batch_data if 'Behind' in item['progress']['status']]
 
     trainers = Trainer.objects.all()
@@ -112,7 +130,6 @@ def executive_dashboard(request):
         'delayed_batches': delayed_batches,
         'trainer_data': trainer_data,
     })
-
 from django.http import JsonResponse
 
 def get_batches_by_course(request):

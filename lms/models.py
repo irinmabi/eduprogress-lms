@@ -157,6 +157,50 @@ class Batch(models.Model):
                 days_added += 1
 
         return predicted_date
+    def shift_schedule(self, from_schedule, direction='forward', days=1, include_self=True):
+        """
+        Shifts from_schedule (optional) and every later schedule by `days` working days.
+        direction='forward' delays dates, 'backward' advances them (skips weekends/holidays).
+        """
+        holiday_dates = set(Holiday.objects.values_list('date', flat=True))
+        step = 1 if direction == 'forward' else -1
+
+        if include_self:
+            affected = self.schedules.filter(scheduled_date__gte=from_schedule.scheduled_date)
+        else:
+            affected = self.schedules.filter(scheduled_date__gt=from_schedule.scheduled_date)
+
+        affected = list(affected.order_by('scheduled_date'))
+
+        for schedule in affected:
+            new_date = schedule.scheduled_date
+            days_moved = 0
+            while days_moved < days:
+                new_date += timedelta(days=step)
+                if new_date.weekday() not in (5, 6) and new_date not in holiday_dates:
+                    days_moved += 1
+            schedule.scheduled_date = new_date
+            schedule.save(update_fields=['scheduled_date'])
+
+        last_schedule = self.schedules.order_by('-scheduled_date').first()
+        if last_schedule:
+            self.end_date = last_schedule.scheduled_date
+            self.save(update_fields=['end_date'])
+    def auto_cancel_overdue(self):
+        """
+        Any schedule whose date has passed but is still 'pending' gets
+        marked as cancelled, and the schedule shifts forward to compensate.
+        """
+        from datetime import date
+        today = date.today()
+
+        overdue = self.schedules.filter(status='pending', scheduled_date__lt=today).order_by('scheduled_date')
+
+        for schedule in overdue:
+            schedule.status = 'cancelled'
+            schedule.reason = 'Auto-cancelled: date passed without update'
+            schedule.save(update_fields=['status', 'reason'])
+            self.shift_schedule(schedule, direction='forward', days=1, include_self=True)
     
 class BatchSchedule(models.Model):
     STATUS_CHOICES = [
