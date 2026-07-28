@@ -61,12 +61,22 @@ def update_schedule(request, schedule_id):
 
         # Auto-delay everything if this class was cancelled
         if status == 'cancelled' and old_status != 'cancelled':
-            schedule.batch.shift_schedule(schedule, direction='forward', days=1, include_self=True)
 
+            schedule.batch.shift_schedule(schedule,direction='forward',days=1,include_self=True)
+            
         # Manually compress schedule if trainer completed this ahead of time
-        elif status == 'completed' and adjust_schedule:
-            schedule.batch.shift_schedule(schedule, direction='backward', days=1, include_self=False)
+        elif status == 'completed':
 
+            from datetime import date
+
+            if schedule.scheduled_date > date.today():
+
+                schedule.batch.shift_schedule(
+                    schedule,
+                    direction='backward',
+                    days=1,
+                    include_self=False
+                )
         return redirect('trainer_dashboard')
 
     return render(request, 'lms/update_schedule.html', {'schedule': schedule})

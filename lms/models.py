@@ -88,9 +88,11 @@ class Batch(models.Model):
 
     def get_progress(self):
         from datetime import date
+
         today = date.today()
 
         total_days = self.schedules.count()
+
         if total_days == 0:
             return {
                 'expected_completed': 0,
@@ -99,30 +101,47 @@ class Batch(models.Model):
                 'percent_complete': 0,
             }
 
-        # Days that are fully done (completed) — full credit
-        completed_count = self.schedules.filter(status='completed').count()
+        completed_count = self.schedules.filter(
+            status='completed'
+        ).count()
 
-        # Days partially done — count as half credit
-        partial_count = self.schedules.filter(status='partially_completed').count()
+        partial_count = self.schedules.filter(
+            status='partially_completed'
+        ).count()
 
-        # Cancelled days count as no progress, but they ARE "resolved" (not pending)
-        cancelled_count = self.schedules.filter(status='cancelled').count()
+        cancelled_count = self.schedules.filter(
+            status='cancelled'
+        ).count()
+
 
         actual_completed = completed_count + (partial_count * 0.5)
 
-        # Expected: days that should be done by today
-        expected_completed = self.schedules.filter(scheduled_date__lte=today).count()
 
-        diff = actual_completed - expected_completed
+        expected_completed = self.schedules.filter(
+            scheduled_date__lte=today
+        ).count()
 
-        if diff > 0:
-            status = f"{diff} Day(s) Ahead of Schedule"
-        elif diff < 0:
-            status = f"{abs(diff)} Day(s) Behind Schedule"
+
+        # Calculate delay from cancelled + partial classes
+        delay_days = cancelled_count + int(partial_count * 0.5)
+
+
+        if delay_days > 0:
+            status = f"{delay_days} Day(s) Behind Schedule"
+
+        elif actual_completed > expected_completed:
+            ahead = actual_completed - expected_completed
+            status = f"{ahead} Day(s) Ahead of Schedule"
+
         else:
             status = "On Schedule"
 
-        percent_complete = round((actual_completed / total_days) * 100, 1)
+
+        percent_complete = round(
+            (actual_completed / total_days) * 100,
+            1
+        )
+
 
         return {
             'expected_completed': expected_completed,
@@ -133,6 +152,8 @@ class Batch(models.Model):
             'status': status,
             'percent_complete': percent_complete,
         }
+
+    
     def predict_completion_date(self):
         cancelled_count = self.schedules.filter(status='cancelled').count()
         partial_count = self.schedules.filter(status='partially_completed').count()
@@ -221,6 +242,7 @@ class BatchSchedule(models.Model):
 
     def __str__(self):
         return f"{self.batch.name} - {self.course_day_plan.topic} ({self.scheduled_date})"
+    
 class Student(models.Model):
     profile = models.OneToOneField(Profile, on_delete=models.CASCADE, related_name='student_info')
     course = models.ForeignKey(Course, on_delete=models.SET_NULL, null=True, blank=True, related_name='students')
