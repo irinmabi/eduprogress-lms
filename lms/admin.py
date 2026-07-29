@@ -150,11 +150,26 @@ class BatchAdmin(admin.ModelAdmin):
         self.message_user(request, f"Regenerated schedule for {queryset.count()} batch(es).")
     regenerate_schedule.short_description = "Regenerate teaching schedule (clears existing status updates)"
 
-
 @admin.register(BatchSchedule)
 class BatchScheduleAdmin(admin.ModelAdmin):
-    list_display = ('batch', 'course_day_plan', 'scheduled_date', 'status')
-    list_filter = ('status', 'batch')
+    list_display = (
+        'batch',
+        'course_day_plan',
+        'scheduled_date',
+        'status',
+        'reason',
+    )
+
+    list_filter = (
+        'status',
+        'batch',
+    )
+
+    search_fields = (
+        'batch__name',
+        'course_day_plan__topic',
+        'reason',
+    )
 
 from .models import Profile, Course, CourseDayPlan, Trainer, Batch, BatchSchedule, Student, Holiday
 

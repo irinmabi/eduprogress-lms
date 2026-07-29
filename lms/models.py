@@ -187,9 +187,15 @@ class Batch(models.Model):
         step = 1 if direction == 'forward' else -1
 
         if include_self:
-            affected = self.schedules.filter(scheduled_date__gte=from_schedule.scheduled_date)
+            affected = self.schedules.filter(
+                course_day_plan__day_number__gte=from_schedule.course_day_plan.day_number
+            )
         else:
-            affected = self.schedules.filter(scheduled_date__gt=from_schedule.scheduled_date)
+            affected = self.schedules.filter(
+                course_day_plan__day_number__gt=from_schedule.course_day_plan.day_number
+            )
+
+        affected = affected.order_by('course_day_plan__day_number')
 
         affected = list(affected.order_by('scheduled_date'))
 

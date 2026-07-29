@@ -63,6 +63,14 @@ def update_schedule(request, schedule_id):
         if status == 'cancelled' and old_status != 'cancelled':
 
             schedule.batch.shift_schedule(schedule,direction='forward',days=1,include_self=True)
+        elif status == 'partially_completed' and old_status != 'partially_completed':
+            print("SHIFTING SCHEDULE FOR PARTIAL")
+            schedule.batch.shift_schedule(
+                schedule,
+                direction='forward',
+                days=1,
+                include_self=False
+            )
             
         # Manually compress schedule if trainer completed this ahead of time
         elif status == 'completed':
