@@ -62,21 +62,21 @@
                 </thead>
                 <tbody>
                     {% for schedule in batch.schedules.all %}
-                        <tr {% if schedule.status == 'cancelled' or schedule.status == 'partially_completed' %}class="text-muted"{% endif %}>
-                            <td>{{ schedule.course_day_plan.day_number }}</td>
-                            <td>{{ schedule.course_day_plan.topic }}</td>
-                            <td>{{ schedule.scheduled_date }}</td>
-                            <td>
-                                <span class="badge
-                                    {% if schedule.status == 'completed' %}bg-success
-                                    {% elif schedule.status == 'partially_completed' %}bg-warning text-dark
-                                    {% elif schedule.status == 'cancelled' %}bg-danger
-                                    {% else %}bg-secondary{% endif %}">
-                                    {{ schedule.get_status_display }}
-                                </span>
-                            </td>
-                        </tr>
-                    {% endfor %}
+                    <tr {% if schedule.status == 'cancelled' or schedule.status == 'partially_completed' %}class="text-muted"{% endif %}>
+                        <td>{{ schedule.course_day_plan.day_number }}</td>
+                        <td>{{ schedule.course_day_plan.topic }}</td>
+                        <td>{{ schedule.scheduled_date }}</td>
+                        <td>
+                            <span class="badge
+                                {% if schedule.status == 'completed' %}bg-success
+                                {% elif schedule.status == 'partially_completed' %}bg-warning text-dark
+                                {% elif schedule.status == 'cancelled' %}bg-danger
+                                {% else %}bg-secondary{% endif %}">
+                                {{ schedule.get_status_display }}
+                            </span>
+                        </td>
+                    </tr>
+                {% endfor %}
                 </tbody>
             </table>
         </div>

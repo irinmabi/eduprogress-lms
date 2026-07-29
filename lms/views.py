@@ -46,33 +46,49 @@ def trainer_dashboard(request):
 @login_required
 def update_schedule(request, schedule_id):
     schedule = get_object_or_404(BatchSchedule, id=schedule_id)
+    
+    # Only allow updating active schedules
+    if not schedule.is_active:
+        messages.error(request, 'This schedule entry has already been rescheduled.')
+        return redirect('trainer_dashboard')
 
     if request.method == 'POST':
         old_status = schedule.status
-        status = request.POST.get('status')
+        new_status = request.POST.get('status')
         reason = request.POST.get('reason', '')
 
-        schedule.status = status
+        # Validate reason for cancelled or partially_completed
+        if new_status in ['cancelled', 'partially_completed'] and not reason:
+            messages.error(request, f'Please provide a reason for marking as {new_status}.')
+            return render(request, 'lms/update_schedule.html', {'schedule': schedule})
+
+        # Update the current entry's status
+        schedule.status = new_status
         schedule.reason = reason
         schedule.save()
 
-        # Cancelled — keep old row (greyed out), create new pending row on next date, shift everything after
-        if status == 'cancelled' and old_status != 'cancelled':
+        # For cancelled or partially_completed - reschedule
+        if new_status in ['cancelled', 'partially_completed']:
+            # Call reschedule_topic which will handle everything
             schedule.batch.reschedule_topic(schedule)
-
-        # Partially completed — same treatment: keep old row, reschedule remainder to next date
-        elif status == 'partially_completed' and old_status != 'partially_completed':
-            schedule.batch.reschedule_topic(schedule)
-
-        # Completed ahead of time — compress remaining schedule backward by one day
-        elif status == 'completed':
-            from datetime import date
-            if schedule.scheduled_date > date.today():
-                schedule.batch.shift_schedule(schedule, direction='backward', days=1, include_self=False)
+            messages.success(
+                request, 
+                f'Session marked as {new_status}. All subsequent sessions have been shifted forward by 1 day.'
+            )
+        
+        # For completed - just mark as completed
+        elif new_status == 'completed':
+            messages.success(request, 'Session marked as completed.')
+        
+        # For pending or other statuses
+        else:
+            messages.success(request, f'Session status updated to {new_status}.')
 
         return redirect('trainer_dashboard')
 
     return render(request, 'lms/update_schedule.html', {'schedule': schedule})
+
+
 @login_required
 def student_dashboard(request):
     student = request.user.profile.student_info
