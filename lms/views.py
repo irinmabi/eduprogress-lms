@@ -37,13 +37,11 @@ def logout_view(request):
 def trainer_dashboard(request):
     trainer = request.user.profile.trainer_info
     batches = trainer.batches.all()
-    for batch in batches:
-        batch.auto_cancel_overdue()
+
     return render(request, 'lms/trainer_dashboard.html', {
         'trainer': trainer,
         'batches': batches,
     })
-
 
 @login_required
 def update_schedule(request, schedule_id):
@@ -53,49 +51,33 @@ def update_schedule(request, schedule_id):
         old_status = schedule.status
         status = request.POST.get('status')
         reason = request.POST.get('reason', '')
-        adjust_schedule = request.POST.get('adjust_schedule') == 'on'
 
         schedule.status = status
         schedule.reason = reason
         schedule.save()
 
-        # Auto-delay everything if this class was cancelled
+        # Cancelled — keep old row (greyed out), create new pending row on next date, shift everything after
         if status == 'cancelled' and old_status != 'cancelled':
+            schedule.batch.reschedule_topic(schedule)
 
-            schedule.batch.shift_schedule(schedule,direction='forward',days=1,include_self=True)
+        # Partially completed — same treatment: keep old row, reschedule remainder to next date
         elif status == 'partially_completed' and old_status != 'partially_completed':
-            print("SHIFTING SCHEDULE FOR PARTIAL")
-            schedule.batch.shift_schedule(
-                schedule,
-                direction='forward',
-                days=1,
-                include_self=False
-            )
-            
-        # Manually compress schedule if trainer completed this ahead of time
+            schedule.batch.reschedule_topic(schedule)
+
+        # Completed ahead of time — compress remaining schedule backward by one day
         elif status == 'completed':
-
             from datetime import date
-
             if schedule.scheduled_date > date.today():
+                schedule.batch.shift_schedule(schedule, direction='backward', days=1, include_self=False)
 
-                schedule.batch.shift_schedule(
-                    schedule,
-                    direction='backward',
-                    days=1,
-                    include_self=False
-                )
         return redirect('trainer_dashboard')
 
     return render(request, 'lms/update_schedule.html', {'schedule': schedule})
-
-
 @login_required
 def student_dashboard(request):
     student = request.user.profile.student_info
     batch = student.batch
-    if batch:
-        batch.auto_cancel_overdue()
+   
     progress = batch.get_progress() if batch else None
     predicted_end = batch.predict_completion_date() if batch else None
     return render(request, 'lms/student_dashboard.html', {
@@ -121,9 +103,7 @@ def executive_dashboard(request):
     total_batches = Batch.objects.count()
 
     batches = Batch.objects.all()
-    for batch in batches:
-        batch.auto_cancel_overdue()
-
+   
     batch_data = [{'batch': b, 'progress': b.get_progress(), 'predicted_end': b.predict_completion_date()} for b in batches]
 
     delayed_batches = [item for item in batch_data if 'Behind' in item['progress']['status']]

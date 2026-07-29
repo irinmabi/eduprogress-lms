@@ -91,7 +91,7 @@ class Batch(models.Model):
 
         today = date.today()
 
-        total_days = self.schedules.count()
+        total_days = self.course.day_plans.count()
 
         if total_days == 0:
             return {
@@ -155,34 +155,18 @@ class Batch(models.Model):
 
     
     def predict_completion_date(self):
-        cancelled_count = self.schedules.filter(status='cancelled').count()
-        partial_count = self.schedules.filter(status='partially_completed').count()
+        last_schedule = self.schedules.order_by('-scheduled_date').first()
 
-        import math
-        extra_days_needed = cancelled_count + math.ceil(partial_count * 0.5)
-
-        if extra_days_needed == 0:
-            return self.end_date
-
-        last_scheduled = self.schedules.order_by('-scheduled_date').first()
-        if not last_scheduled:
-            return self.end_date
-
-        holiday_dates = set(Holiday.objects.values_list('date', flat=True))
-        predicted_date = last_scheduled.scheduled_date
-
-        days_added = 0
-        while days_added < extra_days_needed:
-            predicted_date += timedelta(days=1)
-            if predicted_date.weekday() not in (5, 6) and predicted_date not in holiday_dates:
-                days_added += 1
-
-        return predicted_date
+        return last_schedule.scheduled_date if last_schedule else self.end_date
+    
+        
     def shift_schedule(self, from_schedule, direction='forward', days=1, include_self=True):
         """
         Shifts from_schedule (optional) and every later schedule by `days` working days.
         direction='forward' delays dates, 'backward' advances them (skips weekends/holidays).
         """
+        print("SHIFT CALLED")
+
         holiday_dates = set(Holiday.objects.values_list('date', flat=True))
         step = 1 if direction == 'forward' else -1
 
@@ -195,40 +179,52 @@ class Batch(models.Model):
                 course_day_plan__day_number__gt=from_schedule.course_day_plan.day_number
             )
 
-        affected = affected.order_by('course_day_plan__day_number')
+        affected = list(affected.order_by('course_day_plan__day_number'))
 
-        affected = list(affected.order_by('scheduled_date'))
+        print("Affected:", len(affected))
 
         for schedule in affected:
-            new_date = schedule.scheduled_date
+            old = schedule.scheduled_date
+            new_date = old
             days_moved = 0
+
             while days_moved < days:
                 new_date += timedelta(days=step)
                 if new_date.weekday() not in (5, 6) and new_date not in holiday_dates:
                     days_moved += 1
+
+            print(f"Day {schedule.course_day_plan.day_number}: {old} -> {new_date}")
+
             schedule.scheduled_date = new_date
             schedule.save(update_fields=['scheduled_date'])
 
-        last_schedule = self.schedules.order_by('-scheduled_date').first()
-        if last_schedule:
-            self.end_date = last_schedule.scheduled_date
-            self.save(update_fields=['end_date'])
-    def auto_cancel_overdue(self):
-        """
-        Any schedule whose date has passed but is still 'pending' gets
-        marked as cancelled, and the schedule shifts forward to compensate.
-        """
-        from datetime import date
-        today = date.today()
+    def reschedule_topic(self, schedule):
+        holiday_dates = set(Holiday.objects.values_list('date', flat=True))
 
-        overdue = self.schedules.filter(status='pending', scheduled_date__lt=today).order_by('scheduled_date')
+        new_date = schedule.scheduled_date
 
-        for schedule in overdue:
-            schedule.status = 'cancelled'
-            schedule.reason = 'Auto-cancelled: date passed without update'
-            schedule.save(update_fields=['status', 'reason'])
-            self.shift_schedule(schedule, direction='forward', days=1, include_self=True)
-    
+        while True:
+            new_date += timedelta(days=1)
+
+            if new_date.weekday() not in (5, 6) and new_date not in holiday_dates:
+                break
+
+        BatchSchedule.objects.create(
+            batch=self,
+            course_day_plan=schedule.course_day_plan,
+            scheduled_date=new_date,
+            status='pending',
+            is_rescheduled=True,
+        )
+
+        self.shift_schedule(
+            from_schedule=schedule,
+            direction='forward',
+            days=1,
+            include_self=False,
+        )
+
+
 class BatchSchedule(models.Model):
     STATUS_CHOICES = [
         ('pending', 'Pending'),
@@ -242,12 +238,14 @@ class BatchSchedule(models.Model):
     scheduled_date = models.DateField()
     status = models.CharField(max_length=25, choices=STATUS_CHOICES, default='pending')
     reason = models.CharField(max_length=255, blank=True, help_text="Required if partially completed or cancelled")
+    is_rescheduled = models.BooleanField(default=False)
 
     class Meta:
         ordering = ['scheduled_date']
 
     def __str__(self):
         return f"{self.batch.name} - {self.course_day_plan.topic} ({self.scheduled_date})"
+
     
 class Student(models.Model):
     profile = models.OneToOneField(Profile, on_delete=models.CASCADE, related_name='student_info')

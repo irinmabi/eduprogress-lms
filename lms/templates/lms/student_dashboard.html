@@ -62,7 +62,7 @@
                 </thead>
                 <tbody>
                     {% for schedule in batch.schedules.all %}
-                        <tr>
+                        <tr {% if schedule.status == 'cancelled' or schedule.status == 'partially_completed' %}class="text-muted"{% endif %}>
                             <td>{{ schedule.course_day_plan.day_number }}</td>
                             <td>{{ schedule.course_day_plan.topic }}</td>
                             <td>{{ schedule.scheduled_date }}</td>
