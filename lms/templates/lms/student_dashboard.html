@@ -6,79 +6,151 @@
 
 {% if batch %}
     <div class="card shadow-sm mb-4">
-        
-    
         <div class="card-body">
-            <h4 class="card-title">{{ batch.name }}</h4>
-            <p class="mb-1"><strong>Course:</strong> {{ batch.course.name }}</p>
-            <p class="mb-1"><strong>Trainer:</strong> {{ batch.trainer.name|default:"Not assigned yet" }}</p>
-            <p class="mb-1"><strong>Start:</strong> {{ batch.start_date }} &nbsp;|&nbsp; <strong>Expected End:</strong> {{ batch.end_date }}</p>
-            <p class="mb-0">
-                <strong>Predicted Completion:</strong>
-                {% if predicted_end != batch.end_date %}
-                    <span class="text-danger fw-bold">{{ predicted_end }}</span> (delayed from {{ batch.end_date }})
-                {% else %}
-                    {{ predicted_end }} (on track)
-                {% endif %}
-            </p>
- 
-        </div>
-    </div>
-
-    {% if progress %}
-        <div class="card shadow-sm mb-4">
-            <div class="card-body">
-                <h5 class="mb-2">
-                    Progress:
-                    <span class="badge {% if 'Behind' in progress.status %}bg-danger{% elif 'Ahead' in progress.status %}bg-success{% else %}bg-secondary{% endif %}">
-                        {{ progress.status }}
-                    </span>
-                </h5>
-                <div class="progress" style="height: 22px;">
-                    <div class="progress-bar bg-success" role="progressbar"
-                         style="width: {{ progress.percent_complete }}%;"
-                         aria-valuenow="{{ progress.percent_complete }}" aria-valuemin="0" aria-valuemax="100">
-                        {{ progress.percent_complete }}%
-                    </div>
-                </div>
-                <p class="text-muted mt-2 mb-0">
-                    {{ progress.actual_completed }} of {{ batch.schedules.count }} days completed
-                </p>
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <h4 class="card-title mb-0">{{ batch.name }} — {{ batch.course.name }}</h4>
+                <span class="badge {% if 'Behind' in progress.status %}bg-danger{% elif 'Ahead' in progress.status %}bg-success{% else %}bg-secondary{% endif %}">
+                    {{ progress.status }}
+                </span>
             </div>
-        </div>
-    {% endif %}
+            <p class="text-muted mb-2">
+                Start: {{ batch.start_date }} &nbsp;|&nbsp; End: {{ batch.end_date }}
+            </p>
 
-    <h4 class="mb-3">Batch Schedule</h4>
-    <div class="card shadow-sm">
-        <div class="table-responsive">
-            <table class="table table-striped mb-0">
-                <thead>
-                    <tr>
-                        <th>Day</th>
-                        <th>Topic</th>
-                        <th>Date</th>
-                        <th>Status</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {% for schedule in batch.schedules.all %}
-                    <tr {% if schedule.status == 'cancelled' or schedule.status == 'partially_completed' %}class="text-muted"{% endif %}>
-                        <td>{{ schedule.course_day_plan.day_number }}</td>
-                        <td>{{ schedule.course_day_plan.topic }}</td>
-                        <td>{{ schedule.scheduled_date }}</td>
-                        <td>
-                            <span class="badge
-                                {% if schedule.status == 'completed' %}bg-success
-                                {% elif schedule.status == 'partially_completed' %}bg-warning text-dark
-                                {% elif schedule.status == 'cancelled' %}bg-danger
-                                {% else %}bg-secondary{% endif %}">
-                                {{ schedule.get_status_display }}
-                            </span>
-                        </td>
-                    </tr>
+            <div class="progress mb-3" style="height: 18px;">
+                <div class="progress-bar bg-success" role="progressbar"
+                     style="width: {{ progress.percent_complete }}%;">
+                    {{ progress.percent_complete }}%
+                </div>
+            </div>
+
+            <div class="row mb-3">
+                <div class="col-md-4">
+                    <strong>Trainer:</strong> {{ batch.trainer.name|default:"Not assigned yet" }}
+                </div>
+                <div class="col-md-4">
+                    <strong>Course:</strong> {{ batch.course.name }}
+                </div>
+                <div class="col-md-4">
+                    <strong>Predicted Completion:</strong>
+                    {% if predicted_end != batch.end_date %}
+                        <span class="text-danger fw-bold">{{ predicted_end }}</span>
+                        <small class="text-muted">(delayed from {{ batch.end_date }})</small>
+                    {% else %}
+                        {{ predicted_end }} <small class="text-muted">(on track)</small>
+                    {% endif %}
+                </div>
+            </div>
+
+            <h6 class="mt-3">Students in this batch</h6>
+            <ul class="list-group list-group-flush mb-3">
+                {% for student in batch.students.all %}
+                    <li class="list-group-item px-0">{{ student.name }} <span class="text-muted">({{ student.email }})</span></li>
+                {% empty %}
+                    <li class="list-group-item px-0 text-muted">No other students in this batch.</li>
                 {% endfor %}
-                </tbody>
-            </table>
+            </ul>
+
+            <h6>Daily Teaching Plan</h6>
+            <div class="table-responsive">
+                <table class="table table-striped mb-0">
+                    <thead>
+                        <tr>
+                            <th>Day</th>
+                            <th>Topic</th>
+                            <th>Date</th>
+                            <th>Status</th>
+                            <th>Notes</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {# Show ALL schedules - active, cancelled, and historical #}
+                        {% for schedule in batch.schedules.all %}
+                            <tr 
+                                {% if not schedule.is_active %}
+                                    class="table-secondary" style="opacity: 0.7;"
+                                {% elif schedule.original_entry and not schedule.is_rescheduled %}
+                                    class="table-primary"
+                                {% elif schedule.is_rescheduled and schedule.original_entry %}
+                                    class="table-info"
+                                {% endif %}
+                            >
+                                <td>
+                                    <strong>Day {{ schedule.course_day_plan.day_number }}</strong>
+                                    {% if not schedule.is_active %}
+                                        <br><small class="text-muted">(Historical)</small>
+                                    {% endif %}
+                                    {% if schedule.is_rescheduled %}
+                                        <br><small class="text-muted">(Rescheduled)</small>
+                                    {% endif %}
+                                </td>
+                                <td>{{ schedule.course_day_plan.topic }}</td>
+                                <td>{{ schedule.scheduled_date }}</td>
+                                <td>
+                                    <span class="badge
+                                        {% if schedule.status == 'completed' %}bg-success
+                                        {% elif schedule.status == 'partially_completed' %}bg-warning text-dark
+                                        {% elif schedule.status == 'cancelled' %}bg-danger
+                                        {% else %}bg-secondary{% endif %}">
+                                        {{ schedule.get_status_display }}
+                                    </span>
+                                    {% if schedule.status == 'cancelled' and schedule.reason %}
+                                        <br><small class="text-muted">{{ schedule.reason }}</small>
+                                    {% endif %}
+                                    {% if schedule.status == 'partially_completed' and schedule.reason %}
+                                        <br><small class="text-muted">{{ schedule.reason }}</small>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    {% if not schedule.is_active and schedule.original_entry %}
+                                        <small class="text-muted">
+                                            Rescheduled to 
+                                            {% for entry in schedule.original_entry.rescheduled_entries.all %}
+                                                {% if entry.is_active %}
+                                                    {{ entry.scheduled_date }}
+                                                {% endif %}
+                                            {% endfor %}
+                                        </small>
+                                    {% elif schedule.is_active and schedule.original_entry %}
+                                        <small class="text-muted">
+                                            Rescheduled from {{ schedule.original_entry.scheduled_date }}
+                                        </small>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                        {% empty %}
+                            <tr>
+                                <td colspan="5" class="text-center text-muted">
+                                    No schedules found for this batch.
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- Legend -->
+            <div class="mt-3 p-2 bg-light rounded">
+                <small class="text-muted">
+                    <strong>📌 Legend:</strong>
+                    <span class="badge bg-danger ms-2">Cancelled</span> - Session was cancelled
+                    <span class="badge bg-warning text-dark ms-2">Partially Completed</span> - Session partially completed
+                    <span class="badge bg-light text-dark ms-2">📅 Original</span> - Original schedule
+                    <span class="badge bg-primary ms-2">🔄 Direct Reschedule</span> - Rescheduled from cancelled/partial
+                    <span class="badge bg-info text-dark ms-2">↗️ Shifted</span> - Moved forward due to reschedule
+                    <span class="badge bg-secondary ms-2">📜 Historical</span> - Replaced by newer entry
+                </small>
+            </div>
+            
+            <!-- Schedule Stats -->
+            <div class="mt-2">
+                <small class="text-muted">
+                    Total: {{ batch.schedules.all|length }} schedule(s) | 
+                    {% with cancelled=batch.schedules.all|length %}
+                        Cancelled: {{ batch.schedules.all|length }}
+                    {% endwith %}
+                </small>
+            </div>
         </div>
     </div>
 {% else %}

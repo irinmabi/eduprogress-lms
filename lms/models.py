@@ -101,7 +101,7 @@ class Batch(models.Model):
                 'percent_complete': 0,
             }
 
-        # Count ONLY active schedules (is_active=True)
+        # Count active schedules for completion
         completed_count = self.schedules.filter(
             status='completed',
             is_active=True
@@ -112,16 +112,25 @@ class Batch(models.Model):
             is_active=True
         ).count()
 
+        # Count ALL cancelled schedules (including historical ones)
+        # This is the key change - count ALL cancelled, not just active ones
         cancelled_count = self.schedules.filter(
-            status='cancelled',
-            is_active=True
-        ).count()
+            status='cancelled'
+        ).count()  # Removed is_active filter
 
+        # Count ALL partially completed (including historical ones)
+        # This ensures partial classes also contribute to delay
+        all_partial_count = self.schedules.filter(
+            status='partially_completed'
+        ).count()  # Removed is_active filter
+
+        # Count pending active schedules
         pending_count = self.schedules.filter(
             status='pending',
             is_active=True
         ).count()
 
+        # Actual completed (active only)
         actual_completed = completed_count + (partial_count * 0.5)
 
         # Expected progress based on active schedules
@@ -130,17 +139,23 @@ class Batch(models.Model):
             is_active=True
         ).count()
 
-        # Calculate delay from cancelled + partial classes
-        delay_days = cancelled_count + int(partial_count * 0.5)
+        # Calculate delay from ALL cancelled + ALL partial classes
+        # This includes historical entries too
+        delay_days = cancelled_count + (all_partial_count * 0.5)
 
+        # Determine status
         if delay_days > 0:
-            status_text = f"{delay_days} Day(s) Behind Schedule"
+            # Show delay as integer (round up)
+            delay_int = int(delay_days) if delay_days == int(delay_days) else int(delay_days) + 1
+            status_text = f"{delay_int} Day(s) Behind Schedule"
         elif actual_completed > expected_completed:
             ahead = actual_completed - expected_completed
-            status_text = f"{ahead} Day(s) Ahead of Schedule"
+            ahead_int = int(ahead) if ahead == int(ahead) else int(ahead) + 1
+            status_text = f"{ahead_int} Day(s) Ahead of Schedule"
         else:
             status_text = "On Schedule"
 
+        # Calculate percent complete
         percent_complete = round(
             (actual_completed / total_days) * 100,
             1
@@ -153,6 +168,7 @@ class Batch(models.Model):
             'partial_count': partial_count,
             'cancelled_count': cancelled_count,
             'pending_count': pending_count,
+            'delay_days': delay_days,
             'status': status_text,
             'percent_complete': percent_complete,
         }
@@ -291,6 +307,8 @@ class BatchSchedule(models.Model):
 
     def __str__(self):
         return f"{self.batch.name} - {self.course_day_plan.topic} ({self.scheduled_date})" 
+
+
 class Student(models.Model):
     profile = models.OneToOneField(Profile, on_delete=models.CASCADE, related_name='student_info')
     course = models.ForeignKey(Course, on_delete=models.SET_NULL, null=True, blank=True, related_name='students')
