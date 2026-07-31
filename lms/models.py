@@ -78,7 +78,7 @@ class Batch(models.Model):
                 batch=self,
                 course_day_plan=day_plan,
                 scheduled_date=current_date,
-                is_active=True  # Explicitly set as active
+                is_active=True
             )
             current_date += timedelta(days=1)
 
@@ -101,7 +101,6 @@ class Batch(models.Model):
                 'percent_complete': 0,
             }
 
-        # Count active schedules for completion
         completed_count = self.schedules.filter(
             status='completed',
             is_active=True
@@ -112,40 +111,29 @@ class Batch(models.Model):
             is_active=True
         ).count()
 
-        # Count ALL cancelled schedules (including historical ones)
-        # This is the key change - count ALL cancelled, not just active ones
         cancelled_count = self.schedules.filter(
             status='cancelled'
-        ).count()  # Removed is_active filter
+        ).count()
 
-        # Count ALL partially completed (including historical ones)
-        # This ensures partial classes also contribute to delay
         all_partial_count = self.schedules.filter(
             status='partially_completed'
-        ).count()  # Removed is_active filter
+        ).count()
 
-        # Count pending active schedules
         pending_count = self.schedules.filter(
             status='pending',
             is_active=True
         ).count()
 
-        # Actual completed (active only)
         actual_completed = completed_count + (partial_count * 0.5)
 
-        # Expected progress based on active schedules
         expected_completed = self.schedules.filter(
             scheduled_date__lte=today,
             is_active=True
         ).count()
 
-        # Calculate delay from ALL cancelled + ALL partial classes
-        # This includes historical entries too
         delay_days = cancelled_count + (all_partial_count * 0.5)
 
-        # Determine status
         if delay_days > 0:
-            # Show delay as integer (round up)
             delay_int = int(delay_days) if delay_days == int(delay_days) else int(delay_days) + 1
             status_text = f"{delay_int} Day(s) Behind Schedule"
         elif actual_completed > expected_completed:
@@ -155,7 +143,6 @@ class Batch(models.Model):
         else:
             status_text = "On Schedule"
 
-        # Calculate percent complete
         percent_complete = round(
             (actual_completed / total_days) * 100,
             1
@@ -172,6 +159,7 @@ class Batch(models.Model):
             'status': status_text,
             'percent_complete': percent_complete,
         }
+
     def predict_completion_date(self):
         last_schedule = self.schedules.filter(is_active=True).order_by('-scheduled_date').first()
         return last_schedule.scheduled_date if last_schedule else self.end_date
@@ -180,7 +168,35 @@ class Batch(models.Model):
         """
         Reschedule a topic and create a new entry while preserving history
         """
+        # Only skip if the schedule is not active (already historical)
+        if not schedule.is_active:
+            print(f"⚠️ Day {schedule.course_day_plan.day_number} is not active - skipping")
+            return None
+        
+        # Don't skip based on is_rescheduled - allow re-rescheduling
+        # if schedule.is_rescheduled:
+        #     print(f"⚠️ Day {schedule.course_day_plan.day_number} is already rescheduled - skipping")
+        #     return None
+        
         holiday_dates = set(Holiday.objects.values_list('date', flat=True))
+        
+        # Get all active schedules ordered by day number
+        all_active = self.schedules.filter(is_active=True).order_by('course_day_plan__day_number')
+        all_active = list(all_active)
+        
+        # Find the index of the current schedule
+        current_index = None
+        for i, s in enumerate(all_active):
+            if s.id == schedule.id:
+                current_index = i
+                break
+        
+        if current_index is None:
+            print("❌ Schedule not found in active list")
+            return None
+        
+        # Get schedules after this one (these will need to shift)
+        later_schedules = all_active[current_index + 1:]
         
         # Find the next available working date
         new_date = schedule.scheduled_date
@@ -190,15 +206,16 @@ class Batch(models.Model):
             if new_date.weekday() not in (5, 6) and new_date not in holiday_dates:
                 break
             day_counter += 1
-            if day_counter > 365:  # Safety limit
+            if day_counter > 365:
                 break
         
-        # Mark old entry as inactive (keep it for history)
+        # Mark old entry as inactive
+        old_date = schedule.scheduled_date
         schedule.is_active = False
         schedule.is_rescheduled = True
         schedule.save(update_fields=['is_active', 'is_rescheduled'])
         
-        # Determine the original entry for this chain
+        # Determine the original entry (keep track of the very first one)
         original_entry = schedule.original_entry if schedule.original_entry else schedule
         
         # Create new schedule entry with new date
@@ -208,49 +225,74 @@ class Batch(models.Model):
             scheduled_date=new_date,
             status='pending',
             reason='',
-            is_rescheduled=False,
+            is_rescheduled=True,
             is_active=True,
-            original_entry=original_entry,
+            original_entry=original_entry,  # Always point to the original
         )
         
-        # CRITICAL: Shift all subsequent active schedules forward by one day
-        self.shift_schedule_forward(
-            from_day=schedule.course_day_plan.day_number,
-            days_to_shift=1,
-            holiday_dates=holiday_dates
-        )
+        print(f"✅ Rescheduled Day {schedule.course_day_plan.day_number} from {old_date} to {new_date}")
+        
+        # Shift all subsequent schedules forward
+        # We need to ensure each day gets a unique date
+        current_date = new_date
+        for later_schedule in later_schedules:
+            # Move to next working day
+            current_date += timedelta(days=1)
+            while current_date.weekday() in (5, 6) or current_date in holiday_dates:
+                current_date += timedelta(days=1)
+            
+            # Deactivate old entry
+            old_later_date = later_schedule.scheduled_date
+            later_schedule.is_active = False
+            later_schedule.is_rescheduled = True
+            later_schedule.save(update_fields=['is_active', 'is_rescheduled'])
+            
+            # Determine original entry (keep track of the very first one)
+            later_original = later_schedule.original_entry if later_schedule.original_entry else later_schedule
+            
+            # Create new entry with shifted date
+            BatchSchedule.objects.create(
+                batch=self,
+                course_day_plan=later_schedule.course_day_plan,
+                scheduled_date=current_date,
+                status=later_schedule.status,
+                reason=later_schedule.reason,
+                is_rescheduled=True,
+                is_active=True,
+                original_entry=later_original
+            )
+            
+            print(f"  Day {later_schedule.course_day_plan.day_number}: {old_later_date} -> {current_date}")
         
         # Update the batch end date
         self.update_end_date()
         
         return new_schedule
-
+    
     def shift_schedule_forward(self, from_day, days_to_shift=1, holiday_dates=None):
         """
-        Shift all active schedules after a specific day forward by the specified number of working days
+        Shift all active schedules after a specific day forward
         """
         if holiday_dates is None:
             holiday_dates = set(Holiday.objects.values_list('date', flat=True))
         
-        # Get all active schedules with day number greater than from_day
+        # Get all active schedules after the given day
         affected_schedules = self.schedules.filter(
             course_day_plan__day_number__gt=from_day,
             is_active=True
         ).order_by('course_day_plan__day_number')
         
-        # Convert to list to avoid query issues during update
         affected_schedules = list(affected_schedules)
         
-        print(f"Shifting {len(affected_schedules)} schedules after day {from_day}")
+        print(f"🔄 Shifting {len(affected_schedules)} schedules after day {from_day}")
         
         for schedule in affected_schedules:
-            # Deactivate old entry
+            old_date = schedule.scheduled_date
             schedule.is_active = False
             schedule.is_rescheduled = True
             schedule.save(update_fields=['is_active', 'is_rescheduled'])
             
-            # Calculate new date by skipping weekends and holidays
-            new_date = schedule.scheduled_date
+            new_date = old_date
             days_moved = 0
             
             while days_moved < days_to_shift:
@@ -258,10 +300,8 @@ class Batch(models.Model):
                 if new_date.weekday() not in (5, 6) and new_date not in holiday_dates:
                     days_moved += 1
             
-            # Determine original entry
             original_entry = schedule.original_entry if schedule.original_entry else schedule
             
-            # Create new entry with shifted date
             BatchSchedule.objects.create(
                 batch=self,
                 course_day_plan=schedule.course_day_plan,
@@ -273,7 +313,9 @@ class Batch(models.Model):
                 original_entry=original_entry
             )
             
-            print(f"Day {schedule.course_day_plan.day_number}: {schedule.scheduled_date} -> {new_date}")
+            print(f"  Day {schedule.course_day_plan.day_number}: {old_date} -> {new_date}")
+        
+        self.update_end_date()
 
     def update_end_date(self):
         """Update the batch end date based on the last active schedule"""
@@ -282,7 +324,7 @@ class Batch(models.Model):
             self.end_date = last_schedule.scheduled_date
             self.save(update_fields=['end_date'])
 
-            
+
 class BatchSchedule(models.Model):
     STATUS_CHOICES = [
         ('pending', 'Pending'),

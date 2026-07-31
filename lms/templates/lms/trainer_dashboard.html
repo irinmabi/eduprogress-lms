@@ -45,92 +45,67 @@
                                 <th>Topic</th>
                                 <th>Date</th>
                                 <th>Status</th>
-                                <th>Reschedule Type</th>
                                 <th>Action</th>
                             </tr>
                         </thead>
                         <tbody>
-                            {# Show ALL schedules - active, cancelled, and historical #}
+                            {# Show: Active schedules OR Cancelled (any) OR Partially Completed (any) #}
                             {% for schedule in batch.schedules.all %}
-                                <tr 
-                                    {% if not schedule.is_active %}
-                                        class="table-secondary" style="opacity: 0.7;"
-                                    {% elif schedule.original_entry and not schedule.is_rescheduled %}
-                                        class="table-primary"
-                                    {% elif schedule.is_rescheduled and schedule.original_entry %}
-                                        class="table-info"
-                                    {% endif %}
-                                >
-                                    <td>
-                                        <strong>Day {{ schedule.course_day_plan.day_number }}</strong>
-                                        {% if not schedule.is_active %}
-                                            <br><small class="text-muted">(Historical)</small>
+                                {% if schedule.is_active or schedule.status == 'cancelled' or schedule.status == 'partially_completed' %}
+                                    <tr 
+                                        {% if schedule.status == 'cancelled' %}
+                                            class="text-muted" style="opacity: 0.6; background-color: #f8f9fa;"
+                                        {% elif schedule.status == 'partially_completed' %}
+                                            class="text-muted" style="opacity: 0.6; background-color: #fff3cd;"
                                         {% endif %}
-                                        {% if schedule.is_rescheduled %}
-                                            <br><small class="text-muted">(Rescheduled)</small>
-                                        {% endif %}
-                                    </td>
-                                    <td>{{ schedule.course_day_plan.topic }}</td>
-                                    <td>
-                                        {{ schedule.scheduled_date }}
-                                        {% if not schedule.is_active and schedule.original_entry %}
-                                            <br><small class="text-muted">Original</small>
-                                        {% endif %}
-                                    </td>
-                                    <td>
-                                        <span class="badge
-                                            {% if schedule.status == 'completed' %}bg-success
-                                            {% elif schedule.status == 'partially_completed' %}bg-warning text-dark
-                                            {% elif schedule.status == 'cancelled' %}bg-danger
-                                            {% else %}bg-secondary{% endif %}">
-                                            {{ schedule.get_status_display }}
-                                        </span>
-                                        {% if schedule.status == 'cancelled' and schedule.reason %}
-                                            <br><small class="text-muted">{{ schedule.reason }}</small>
-                                        {% endif %}
-                                        {% if schedule.status == 'partially_completed' and schedule.reason %}
-                                            <br><small class="text-muted">{{ schedule.reason }}</small>
-                                        {% endif %}
-                                    </td>
-                                    <td>
-                                        {% if schedule.is_active %}
-                                            {% if schedule.original_entry and not schedule.is_rescheduled %}
-                                                <span class="badge bg-primary">🔄 Direct Reschedule</span>
-                                            {% elif schedule.is_rescheduled and schedule.original_entry %}
-                                                <span class="badge bg-info text-dark">↗️ Shifted</span>
-                                            {% else %}
-                                                <span class="badge bg-light text-dark">📅 Original</span>
+                                    >
+                                        <td>
+                                            <strong>{{ schedule.course_day_plan.day_number }}</strong>
+                                            {% if schedule.status == 'cancelled' %}
+                                                <br><small class="text-muted">(Cancelled)</small>
+                                            {% elif schedule.status == 'partially_completed' %}
+                                                <br><small class="text-muted">(Partially Completed)</small>
                                             {% endif %}
-                                        {% else %}
-                                            <span class="badge bg-secondary">📜 Historical</span>
-                                        {% endif %}
-                                        <!-- Show reschedule info -->
-                                        {% if not schedule.is_active and schedule.original_entry %}
-                                            <br><small class="text-muted">
-                                                Rescheduled to 
-                                                {% for entry in schedule.original_entry.rescheduled_entries.all %}
-                                                    {% if entry.is_active %}
-                                                        {{ entry.scheduled_date }}
-                                                    {% endif %}
-                                                {% endfor %}
-                                            </small>
-                                        {% endif %}
-                                    </td>
-                                    <td>
-                                        {% if schedule.is_active and schedule.status != 'completed' %}
-                                            <a href="{% url 'update_schedule' schedule.id %}" class="btn btn-sm btn-outline-primary">
-                                                ✏️ Update
-                                            </a>
-                                        {% else %}
-                                            <button class="btn btn-sm btn-outline-secondary" disabled>
-                                                🔒 No Action
-                                            </button>
-                                        {% endif %}
-                                    </td>
-                                </tr>
+                                            {% if schedule.is_rescheduled and schedule.is_active %}
+                                                <br><small class="text-muted">(Shifted)</small>
+                                            {% endif %}
+                                            {% if not schedule.is_active %}
+                                                <br><small class="text-muted">(Historical)</small>
+                                            {% endif %}
+                                        </td>
+                                        <td>{{ schedule.course_day_plan.topic }}</td>
+                                        <td>{{ schedule.scheduled_date|date:"M. d, Y" }}</td>
+                                        <td>
+                                            <span class="badge
+                                                {% if schedule.status == 'completed' %}bg-success
+                                                {% elif schedule.status == 'partially_completed' %}bg-warning text-dark
+                                                {% elif schedule.status == 'cancelled' %}bg-danger
+                                                {% else %}bg-secondary{% endif %}">
+                                                {{ schedule.get_status_display }}
+                                            </span>
+                                            {% if schedule.status == 'cancelled' and schedule.reason %}
+                                                <br><small class="text-muted">{{ schedule.reason }}</small>
+                                            {% endif %}
+                                            {% if schedule.status == 'partially_completed' and schedule.reason %}
+                                                <br><small class="text-muted">{{ schedule.reason }}</small>
+                                            {% endif %}
+                                        </td>
+                                        <td>
+                                            {% if schedule.is_active and schedule.status != 'completed' and schedule.status != 'cancelled' and schedule.status != 'partially_completed' %}
+                                                <a href="{% url 'update_schedule' schedule.id %}" class="btn btn-sm btn-outline-primary">
+                                                    ✏️ Update
+                                                </a>
+                                            {% else %}
+                                                <button class="btn btn-sm btn-outline-secondary" disabled>
+                                                    🔒 No Action
+                                                </button>
+                                            {% endif %}
+                                        </td>
+                                    </tr>
+                                {% endif %}
                             {% empty %}
                                 <tr>
-                                    <td colspan="6" class="text-center text-muted">
+                                    <td colspan="5" class="text-center text-muted">
                                         No schedules found for this batch.
                                     </td>
                                 </tr>
@@ -143,25 +118,11 @@
                 <div class="mt-3 p-2 bg-light rounded">
                     <small class="text-muted">
                         <strong>📌 Legend:</strong>
-                        <span class="badge bg-danger ms-2">Cancelled</span> - Session was cancelled
-                        <span class="badge bg-warning text-dark ms-2">Partially Completed</span> - Session partially completed
-                        <span class="badge bg-light text-dark ms-2">📅 Original</span> - Original schedule
-                        <span class="badge bg-primary ms-2">🔄 Direct Reschedule</span> - Rescheduled from cancelled/partial
-                        <span class="badge bg-info text-dark ms-2">↗️ Shifted</span> - Moved forward due to reschedule
-                        <span class="badge bg-secondary ms-2">📜 Historical</span> - Replaced by newer entry
-                    </small>
-                </div>
-                
-                <!-- Schedule Stats -->
-                <div class="mt-2">
-                    <small class="text-muted">
-                        {% with total=batch.schedules.all|length %}
-                            Total: {{ total }} schedule(s) | 
-                            {% with active=batch.schedules.all|length %}
-                                Active: {{ batch.schedules.all|length }} | 
-                            {% endwith %}
-                            Cancelled: {{ batch.schedules.all|length }}
-                        {% endwith %}
+                        <span class="badge bg-danger ms-2">Cancelled</span> - Session was cancelled (greyed out)
+                        <span class="badge bg-warning text-dark ms-2">Partially Completed</span> - Session partially completed (greyed out)
+                        <span class="badge bg-success ms-2">Completed</span> - Session completed
+                        <span class="badge bg-secondary ms-2">Pending</span> - Session pending
+                        <span class="badge bg-info text-dark ms-2">Shifted</span> - Moved forward due to reschedule
                     </small>
                 </div>
             </div>

@@ -47,9 +47,23 @@ def trainer_dashboard(request):
 def update_schedule(request, schedule_id):
     schedule = get_object_or_404(BatchSchedule, id=schedule_id)
     
+    # Check if user is the trainer for this batch
+    try:
+        trainer = request.user.profile.trainer_info
+        if schedule.batch.trainer != trainer:
+            messages.error(request, 'You are not authorized to update this schedule.')
+            return redirect('trainer_dashboard')
+    except (Profile.DoesNotExist, Trainer.DoesNotExist):
+        messages.error(request, 'Trainer profile not found.')
+        return redirect('login')
+    
     # Only allow updating active schedules
     if not schedule.is_active:
-        messages.error(request, 'This schedule entry has already been rescheduled.')
+        messages.error(request, 'This schedule entry has already been rescheduled or is historical.')
+        return redirect('trainer_dashboard')
+    
+    if schedule.status == 'completed':
+        messages.info(request, 'This session is already marked as completed.')
         return redirect('trainer_dashboard')
 
     if request.method == 'POST':
@@ -60,33 +74,59 @@ def update_schedule(request, schedule_id):
         # Validate reason for cancelled or partially_completed
         if new_status in ['cancelled', 'partially_completed'] and not reason:
             messages.error(request, f'Please provide a reason for marking as {new_status}.')
-            return render(request, 'lms/update_schedule.html', {'schedule': schedule})
+            return render(request, 'lms/update_schedule.html', {
+                'schedule': schedule,
+                'status_choices': BatchSchedule.STATUS_CHOICES,
+            })
+
+        if old_status == new_status:
+            messages.info(request, f'Schedule is already marked as {new_status}.')
+            return redirect('trainer_dashboard')
 
         # Update the current entry's status
         schedule.status = new_status
         schedule.reason = reason
         schedule.save()
+        
+        print(f"✅ Updated Day {schedule.course_day_plan.day_number} status to {new_status}")
 
         # For cancelled or partially_completed - reschedule
         if new_status in ['cancelled', 'partially_completed']:
-            # Call reschedule_topic which will handle everything
-            schedule.batch.reschedule_topic(schedule)
-            messages.success(
-                request, 
-                f'Session marked as {new_status}. All subsequent sessions have been shifted forward by 1 day.'
-            )
+            print(f"🔄 Rescheduling Day {schedule.course_day_plan.day_number}...")
+            
+            # Check if there's already an active entry for this day (excluding current)
+            existing_active = schedule.batch.schedules.filter(
+                course_day_plan=schedule.course_day_plan,
+                is_active=True
+            ).exclude(id=schedule.id).first()
+            
+            if existing_active:
+                messages.warning(
+                    request, 
+                    f'An active entry already exists for Day {schedule.course_day_plan.day_number}.'
+                )
+            else:
+                try:
+                    # Call reschedule_topic (it now allows re-rescheduling)
+                    schedule.batch.reschedule_topic(schedule)
+                    messages.success(
+                        request, 
+                        f'Session marked as {new_status}. All subsequent sessions have been shifted forward by 1 day.'
+                    )
+                except Exception as e:
+                    messages.error(request, f'Error rescheduling: {str(e)}')
         
-        # For completed - just mark as completed
         elif new_status == 'completed':
             messages.success(request, 'Session marked as completed.')
-        
-        # For pending or other statuses
         else:
             messages.success(request, f'Session status updated to {new_status}.')
 
         return redirect('trainer_dashboard')
 
-    return render(request, 'lms/update_schedule.html', {'schedule': schedule})
+    return render(request, 'lms/update_schedule.html', {
+        'schedule': schedule,
+        'status_choices': BatchSchedule.STATUS_CHOICES,
+    })
 
 
 @login_required
