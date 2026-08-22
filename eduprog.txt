@@ -1,0 +1,84 @@
+batch cleanup
+--------------------------------------------------------------
+
+from lms.models import Batch, BatchSchedule
+
+# Get both batches
+batch_a = Batch.objects.get(name='Batch A')
+batch_b = Batch.objects.get(name='Batch B')
+
+print("=" * 50)
+print("CLEANING UP BOTH BATCHES")
+print("=" * 50)
+
+# Function to clean a batch
+def clean_batch(batch):
+    print(f"\n📋 Cleaning: {batch.name}")
+    print(f"   Course: {batch.course.name}")
+    print(f"   Start Date: {batch.start_date}")
+    
+    # Count current schedules
+    count = batch.schedules.count()
+    print(f"   Current schedules: {count}")
+    
+    # Delete ALL schedules for this batch
+    batch.schedules.all().delete()
+    print(f"   ✅ Deleted {count} schedules")
+    
+    # Regenerate fresh schedule
+    batch.generate_schedule()
+    print(f"   ✅ Generated fresh schedule")
+    
+    # Show the new schedule
+    print(f"\n   📅 New Schedule for {batch.name}:")
+    for s in batch.schedules.filter(is_active=True).order_by('course_day_plan__day_number'):
+        print(f"      Day {s.course_day_plan.day_number}: {s.scheduled_date} - {s.status}")
+
+# Clean Batch A
+clean_batch(batch_a)
+
+# Clean Batch B
+clean_batch(batch_b)
+
+print("\n" + "=" * 50)
+print("✅ BOTH BATCHES CLEANED SUCCESSFULLY!")
+print("=" * 50)
+
+verify
+-------------------------------------------------------------
+from lms.models import Batch, BatchSchedule
+from django.db.models import Count
+
+# Get both batches
+batch_a = Batch.objects.get(name='Batch A')
+batch_b = Batch.objects.get(name='Batch B')
+
+def check_batch(batch):
+    print(f"\n=== CHECKING {batch.name} ===")
+    
+    # Count active schedules
+    active_count = batch.schedules.filter(is_active=True).count()
+    print(f"Active schedules: {active_count}")
+    
+    # Check for duplicates
+    duplicates = batch.schedules.filter(is_active=True).values(
+        'course_day_plan__day_number'
+    ).annotate(count=Count('id')).filter(count__gt=1)
+    
+    if duplicates.exists():
+        print("⚠️ DUPLICATES FOUND:")
+        for d in duplicates:
+            print(f"   Day {d['course_day_plan__day_number']}: {d['count']} entries")
+    else:
+        print("✅ No duplicates found!")
+    
+    # Show full schedule
+    print(f"\n📅 Full schedule for {batch.name}:")
+    for s in batch.schedules.filter(is_active=True).order_by('course_day_plan__day_number'):
+        print(f"   Day {s.course_day_plan.day_number}: {s.scheduled_date} - {s.status}")
+
+# Check both batches
+check_batch(batch_a)
+check_batch(batch_b)
+
+print("\n✅ All checks complete!")
