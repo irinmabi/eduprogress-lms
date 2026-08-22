@@ -25,7 +25,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 SECRET_KEY = os.environ.get('SECRET_KEY', 'django-insecure-5g4arbcf...')
 # SECURITY WARNING: don't run with debug turned on in production!
 
-DEBUG = False  # you don't have this set — Django defaults differently across templates, but never leave DEBUG=True in production
+DEBUG = True  # you don't have this set — Django defaults differently across templates, but never leave DEBUG=True in production
 
 ALLOWED_HOSTS = ['.onrender.com']
 
