@@ -13,10 +13,3 @@ urlpatterns = [
     path('api/batches-by-course/', views.get_batches_by_course, name='batches_by_course'),
 ]
 
-
-# https://eduprogress-lms.onrender.com/
-# username : admin
-# password : adm12345
-
-
-# internal database url:  postgresql://eduprogress_user:kLRbMNTtJMGxLnE67acbXmk4aQWSQzyE@dpg-dafs4k740ujc73cnj6k0-a/eduprogress
